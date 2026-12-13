@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ..controllers import ControllerConfig, preset_controller
 from ..env import EnvConfig, HeadlessOceanEnv
-from ..tasks import CANONICAL_TASKS_10, TaskConfig, preset_task
+from ..tasks import CANONICAL_TASKS_10, EXTRA_TASKS, TaskConfig, preset_task
 from ..validators import validate_run_dir
 
 
@@ -46,6 +46,7 @@ def parse_args() -> argparse.Namespace:
         required=True,
         choices=[
             *CANONICAL_TASKS_10,
+            *EXTRA_TASKS,
             # legacy/internal
             "pollution_localization",
             "pollution_containment_multiagent",

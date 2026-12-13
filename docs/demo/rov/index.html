@@ -85,9 +85,9 @@
 <div id="app">
   <div class="hud">
     <h1>OneOcean ROV Playback</h1>
-    <div class="sub">
-      BlueROV2 Heavy（公版 MIT 外形）回放管线巡检回合。浏览器只做回放；
-      物理解算在 Python 中完成。
+    <div class="sub" id="subtitle">
+      BlueROV2 Heavy（公版 MIT 外形）回放管线巡检回合。回放使用 OneOcean
+      benchmark_core 6DoF 仿真；浏览器只负责显示。
     </div>
     <div id="badge" class="badge">LOADING</div>
     <div class="grid">
@@ -102,13 +102,15 @@
     <div class="links">
       <a href="../">OneOcean demo</a>
       <a href="../tasks.html">Task demos</a>
+      <a href="?run=run.json">管线巡检</a>
+      <a href="?run=spiral.json">螺旋升降</a>
       <a id="json-link" href="run.json">run.json</a>
     </div>
   </div>
 
   <div class="legend">
     <div><i class="rov"></i>BlueROV2 Heavy（公版）</div>
-    <div><i class="pipe"></i>pipeline centreline</div>
+    <div><i class="pipe"></i><span id="route-legend">pipeline centreline</span></div>
     <div><i class="leak"></i>inspection points</div>
     <div><i class="rock"></i>fixed rock layout</div>
   </div>
@@ -150,6 +152,9 @@
   const scrub = document.getElementById("scrub");
   const clockEl = document.getElementById("clock");
   const jsonLink = document.getElementById("json-link");
+  const subtitleEl = document.getElementById("subtitle");
+  const routeLegendEl = document.getElementById("route-legend");
+  const runFile = new URLSearchParams(window.location.search).get("run") || "run.json";
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x06293b);
@@ -246,13 +251,14 @@
     return mesh;
   }
 
-  function addPipeline(route) {
+  function addPipeline(route, radius) {
+    const r = radius === undefined ? 0.24 : radius;
     for (let i = 0; i < route.length - 1; i++) {
-      tubeBetween(route[i], route[i + 1], 0.24, 0x2f8f9d, 0.95);
+      tubeBetween(route[i], route[i + 1], r, 0x2f8f9d, 0.95);
     }
     for (const p of route) {
       const joint = new THREE.Mesh(
-        new THREE.SphereGeometry(0.27, 16, 12),
+        new THREE.SphereGeometry(r * 1.12, 16, 12),
         new THREE.MeshStandardMaterial({ color: 0x35aab8, roughness: 0.45, metalness: 0.2 })
       );
       joint.position.set(...p);
@@ -379,7 +385,7 @@
   function loadData() {
     badge.textContent = "正在加载模型";
     Promise.all([
-      fetch("run.json", { cache: "no-store" }).then((r) => {
+      fetch(runFile, { cache: "no-store" }).then((r) => {
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.json();
       }),
@@ -400,7 +406,7 @@
 
   function setupScene(meshes) {
     addSeabed();
-    addPipeline(data.route);
+    addPipeline(data.route, data.meta.task === "spiral_motion" ? 0.05 : 0.24);
     addRocks(data.rocks || []);
     leaksGroup = addLeaks(data.pipeline_leaks || []);
 
@@ -442,7 +448,14 @@
     minStandoffEl.textContent = meta.min_standoff_m !== null ? meta.min_standoff_m.toFixed(3) + " m" : "-";
     energyEl.textContent = meta.energy_proxy !== null ? meta.energy_proxy.toFixed(3) : "-";
     vehicleEl.textContent = meta.vehicle;
-    jsonLink.href = "run.json";
+    jsonLink.href = runFile;
+    if (meta.task === "spiral_motion") {
+      subtitleEl.textContent = "BlueROV2 Heavy（公版 MIT 外形）回放螺旋升降任务。回放使用 OneOcean benchmark_core 6DoF 仿真；浏览器只负责显示。";
+      routeLegendEl.textContent = "螺旋轨迹";
+    } else {
+      subtitleEl.textContent = "BlueROV2 Heavy（公版 MIT 外形）回放管线巡检回合。回放使用 OneOcean benchmark_core 6DoF 仿真；浏览器只负责显示。";
+      routeLegendEl.textContent = "pipeline centreline";
+    }
 
     state.last = performance.now();
     requestAnimationFrame(loop);

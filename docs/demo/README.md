@@ -8,7 +8,7 @@
 
 - `index.html`：交互式环境页面（UUV 控制 + 洋流 + 污染物目标）
 - `tasks.html`：任务演示页面（按钮切换 + 第三人称跟随相机）
-- `rov/`：公版 BlueROV2 Heavy 的管线巡检回放页面
+- `rov/`：公版 BlueROV2 Heavy 的管线巡检/螺旋升降回放页面（OneOcean 6DoF 仿真）
 - `example/`：`index.html` 和 `tasks.html` 的截图
 
 ## 任务演示（tasks.html）

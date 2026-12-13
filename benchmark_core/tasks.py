@@ -18,6 +18,7 @@ TaskKind = Literal[
     "pipeline_inspection_leak_detection",
     "route_following_waypoints",
     "depth_profile_tracking",
+    "spiral_motion",
     "formation_transit_multiagent",
     # Legacy/internal ids (kept for backward-compat).
     "pollution_localization",
@@ -38,6 +39,9 @@ CANONICAL_TASKS_10: tuple[str, ...] = (
     "depth_profile_tracking",
     "formation_transit_multiagent",
 )
+
+#: 扩展任务：不属于论文的 10 个标准任务，但可通过同一 CLI 运行。
+EXTRA_TASKS: tuple[str, ...] = ("spiral_motion",)
 
 
 def required_n_agents(kind: TaskKind) -> int | None:
@@ -87,6 +91,12 @@ class TaskConfig:
 
     # depth profile tracking (success requires reaching the waypoint chain *and* meeting this tolerance at the final waypoint)
     depth_tolerance_m: float = 1.5
+
+    # spiral motion (helix up then down; all values in metres / seconds)
+    spiral_radius_m: float = 2.0
+    spiral_climb_m: float = 2.5
+    spiral_turns: float = 2.0
+    spiral_duration_s: float = 60.0
 
     # lift
     lift_attach_radius_m: float = 6.0
@@ -190,6 +200,18 @@ def preset_task(kind: TaskKind, difficulty: DifficultyKind) -> TaskConfig:
             waypoints_n=6 if d == "easy" else 12 if d == "medium" else 18,
             depth_tolerance_m=2.0 if d == "easy" else 1.2 if d == "medium" else 0.7,
         )
+    if kind == "spiral_motion":
+        return TaskConfig(
+            kind=kind,
+            difficulty=difficulty,
+            success_radius_m=1.2 if d == "easy" else 0.9 if d == "medium" else 0.6,
+            max_steps=240 if d == "easy" else 360 if d == "medium" else 480,
+            waypoints_n=36 if d == "easy" else 48 if d == "medium" else 60,
+            spiral_radius_m=2.0,
+            spiral_climb_m=2.5,
+            spiral_turns=2.0,
+            spiral_duration_s=60.0,
+        )
     if kind == "formation_transit_multiagent":
         return TaskConfig(
             kind=kind,
@@ -257,6 +279,30 @@ def reset_task(rng: np.random.Generator, bounds_xyz: tuple[np.ndarray, np.ndarra
     lo, hi = bounds_xyz
     goal = rng.uniform(lo, hi).astype(np.float64)
     st = TaskState(goal_xyz=goal, hold_counter=0)
+
+    # 螺旋升降任务：围绕水域中心生成一条先上升后下降的螺旋航点链。
+    if cfg.kind == "spiral_motion":
+        k = int(max(8, cfg.waypoints_n))
+        cx = 0.5 * float(lo[0] + hi[0])
+        cz = 0.5 * float(lo[2] + hi[2])
+        max_radius = 0.25 * min(float(hi[0] - lo[0]), float(hi[2] - lo[2]))
+        radius = float(min(max(0.5, cfg.spiral_radius_m), max(0.5, max_radius)))
+        depth_mid = float(np.clip(0.5 * (lo[1] + hi[1]), lo[1], hi[1]))
+        max_climb = 0.35 * float(hi[1] - lo[1])
+        climb = float(min(max(0.0, cfg.spiral_climb_m), max(0.0, max_climb)))
+        turns = float(max(0.5, cfg.spiral_turns))
+        duration = float(max(1.0, cfg.spiral_duration_s))
+        theta = np.linspace(0.0, 2.0 * math.pi * turns, k)
+        t = np.linspace(0.0, duration, k)
+        z_up = 0.5 * climb * (1.0 - np.cos(2.0 * math.pi * t / duration))
+        wps = np.stack([
+            cx + radius * np.cos(theta),
+            depth_mid - z_up,
+            cz + radius * np.sin(theta),
+        ], axis=1)
+        st.waypoints_xyz = wps.astype(np.float64)
+        st.waypoint_index = 0
+        st.goal_xyz = wps[0].copy()
 
     # Waypoint-like tasks: generate a polyline within bounds.
     if cfg.kind in ("route_following_waypoints", "depth_profile_tracking", "pipeline_inspection_leak_detection"):
@@ -424,7 +470,7 @@ def compute_success(
         target = 0.75 if n_agents <= 3 else 0.6 if n_agents <= 6 else 0.5
         return (float(pollution_total_mass) <= float(target)), {"mass_frac": float(pollution_total_mass), "target": float(target)}
 
-    if cfg.kind in ("route_following_waypoints", "depth_profile_tracking"):
+    if cfg.kind in ("route_following_waypoints", "depth_profile_tracking", "spiral_motion"):
         if task_state.waypoints_xyz is None:
             return False, {"waypoint_index": None}
         wps = np.asarray(task_state.waypoints_xyz, dtype=np.float64)

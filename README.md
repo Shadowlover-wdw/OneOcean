@@ -125,6 +125,17 @@ python3 -m benchmark_core.cli.run_matrix \
   --validate
 ```
 
+运行螺旋升降任务（扩展任务）：
+
+```bash
+python3 tools/make_pool_drift_cache.py --out runs/_cache/pool_drift.npz
+python3 -m benchmark_core.cli.run \
+  --drift-npz runs/_cache/pool_drift.npz \
+  --task spiral_motion --difficulty easy --controller go_to_goal \
+  --n-agents 1 --seed 0 --dynamics-model 6dof \
+  --constraint-mode hard --bathy-mode off
+```
+
 ### 3. 运行 OceanGym benchmark
 
 渲染基线场景媒体：
@@ -166,10 +177,21 @@ python3 tracks/oceangym_benchmark/run_task_suite.py \
 
 `docs/demo/rov/` 提供了一个基于 Three.js 的 **公版 BlueROV2 Heavy** 回放页面，用于展示管线巡检轨迹和公版模型。
 
+重新生成回放数据（OneOcean 6DoF 仿真，不依赖任何外部 ROV 代码）：
+
+```bash
+python3 tools/export_rov_demo.py --out docs/demo/rov/run.json
+```
+
+本地预览：
+
 ```bash
 cd OneOcean
 python3 -m http.server 8000
-# 浏览器打开 http://localhost:8000/docs/demo/rov/
+# 管线巡检回放
+# 浏览器打开 http://localhost:8000/docs/demo/rov/?run=run.json
+# 螺旋升降回放
+# 浏览器打开 http://localhost:8000/docs/demo/rov/?run=spiral.json
 ```
 
 ## 回归测试

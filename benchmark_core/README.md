@@ -74,6 +74,18 @@ python3 -m benchmark_core.cli.run_matrix \
 - `surface_pollution_cleanup_multiagent`
 - `underwater_pollution_lift_5uuv`
 
+## 扩展任务
+
+- `spiral_motion`：螺旋升降任务。默认半径 2 m、爬升/下潜 2.5 m、2 圈、总时长 60 s；使用同一套 6DoF 动力学和航点成功判据。
+
+```bash
+python3 -m benchmark_core.cli.run \
+  --drift-npz runs/_cache/pool_drift.npz \
+  --task spiral_motion --difficulty easy --controller go_to_goal \
+  --n-agents 1 --seed 0 --dynamics-model 6dof \
+  --constraint-mode hard --bathy-mode off
+```
+
 ## 说明
 
 - 论文默认设置为 `--dynamics-model 6dof`。
