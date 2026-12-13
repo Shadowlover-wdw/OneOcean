@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OneOcean | Platform</title>
+  <meta name="description" content="OneOcean platform guide: combine bathymetry and ocean currents, explore a dataset sample, and run marine robotics benchmarks.">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0d3b66">
+  <link rel="icon" type="image/png" href="../static/logo.png">
+  <link rel="apple-touch-icon" href="../static/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="../static/css/platform.css">
+</head>
+<body>
+  <header class="platform-topbar">
+    <div class="platform-shell platform-topbar-inner">
+      <a class="platform-brand" href="../" aria-label="Back to OneOcean project page">
+        <img src="../static/logo.png" alt="OneOcean logo" class="platform-logo">
+        <span>OneOcean</span>
+      </a>
+      <nav class="platform-nav" aria-label="Platform navigation">
+        <div class="platform-nav-group platform-nav-group-local">
+          <a href="#overview">Overview</a>
+          <a href="#explorer">Explorer</a>
+          <a href="#resolution">Resolution</a>
+          <a href="#pipeline">Pipeline</a>
+          <a href="#backends">Backends</a>
+        </div>
+        <div class="platform-nav-group platform-nav-group-global">
+          <a href="../">Project Page</a>
+          <a href="../demo/" target="_blank" rel="noopener">Online Demo</a>
+          <a href="https://github.com/NEBULIS-Lab/OneOcean" target="_blank" rel="noopener">Code</a>
+          <a href="../oneocean_paper.pdf?v=arxiv-20261014-212656" target="_blank" rel="noopener">Paper</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="platform-page">
+    <section class="platform-hero">
+      <div class="platform-shell platform-hero-inner">
+        <p class="platform-kicker">Platform Guide</p>
+        <h1>Ocean data for marine robotics.</h1>
+        <p class="platform-hero-copy">
+          Combine bathymetry and ocean currents to build environments, run benchmark tasks, and explore ocean conditions in the browser.
+        </p>
+        <div class="platform-hero-actions">
+          <a class="platform-button platform-button-primary" href="#explorer">Open explorer</a>
+          <a class="platform-button" href="#pipeline">View pipeline</a>
+          <a class="platform-button" href="#backends">View backends</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="overview" class="platform-section platform-section-overlap">
+      <div class="platform-shell">
+        <div class="platform-section-head">
+          <p class="platform-kicker">Overview</p>
+          <h2>From ocean data to benchmark tasks</h2>
+          <p>
+            Acquire the ocean dataset, choose a variant, and export currents for the core or underwater-scene backend.
+          </p>
+        </div>
+        <div class="platform-card-grid platform-card-grid-3">
+          <article class="platform-card">
+            <span class="platform-step">01</span>
+            <h3>Acquire the data</h3>
+            <p>Start from the released dataset or rebuild a custom crop from Copernicus Marine currents and GEBCO bathymetry.</p>
+          </article>
+          <article class="platform-card">
+            <span class="platform-step">02</span>
+            <h3>Choose a dataset variant</h3>
+            <p>Choose tiny, scene, or public variants depending on whether the target is debugging, browser preview, task deployment, or public release.</p>
+          </article>
+          <article class="platform-card">
+            <span class="platform-step">03</span>
+            <h3>Run benchmark tasks</h3>
+            <p>Export currents from the selected dataset and run tasks with the core or OceanGym backend.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="explorer" class="platform-section platform-section-tinted">
+      <div class="platform-shell">
+        <div class="platform-section-head">
+          <p class="platform-kicker">Data Subset Example</p>
+          <h2>Web subset demo</h2>
+          <p>
+            Explore a sample of the public dataset by time, depth, region, and ocean variable.
+          </p>
+        </div>
+
+        <div class="platform-explorer-card">
+          <div class="platform-explorer-top">
+            <aside class="platform-panel">
+              <div class="platform-panel-head platform-panel-head-stack">
+                <div>
+                  <h3>Subset summary</h3>
+                  <p class="platform-subnote">Quick diagnostics for the current view.</p>
+                </div>
+              </div>
+              <div class="platform-stat-grid" id="explorerStats">
+                <div class="platform-stat">
+                  <span id="statPrimaryLabel" class="platform-stat-k">Mean speed</span>
+                  <span class="platform-stat-v">—</span>
+                </div>
+                <div class="platform-stat">
+                  <span id="statSecondaryLabel" class="platform-stat-k">Peak speed</span>
+                  <span class="platform-stat-v">—</span>
+                </div>
+                <div class="platform-stat">
+                  <span class="platform-stat-k">Vectors shown</span>
+                  <span class="platform-stat-v">—</span>
+                </div>
+                <div class="platform-stat">
+                  <span class="platform-stat-k">Bathymetry span</span>
+                  <span class="platform-stat-v">—</span>
+                </div>
+              </div>
+              <p id="explorerNarrative" class="platform-note">Loading subset…</p>
+            </aside>
+
+            <section class="platform-panel platform-controls-panel">
+              <div class="platform-panel-head">
+                <div>
+                  <h3>Controls</h3>
+                  <p class="platform-subnote">Filter the subset before rendering the field view.</p>
+                </div>
+                <button id="explorerReset" class="platform-button platform-button-small" type="button">Reset</button>
+              </div>
+              <div class="platform-control-grid">
+                <label class="platform-field">
+                  <span>Time start</span>
+                  <select id="timeStart" class="platform-select"></select>
+                </label>
+                <label class="platform-field">
+                  <span>Time end</span>
+                  <select id="timeEnd" class="platform-select"></select>
+                </label>
+                <label class="platform-field">
+                  <span>Depth level</span>
+                  <select id="depthSelect" class="platform-select"></select>
+                </label>
+                <label class="platform-field">
+                  <span>Variable</span>
+                  <select id="fieldMode" class="platform-select">
+                    <option value="speed">Current speed</option>
+                    <option value="temperature">Temperature</option>
+                    <option value="salinity">Salinity</option>
+                    <option value="ssh">Sea surface height</option>
+                    <option value="u">Zonal current (u)</option>
+                    <option value="v">Meridional current (v)</option>
+                    <option value="bathymetry">Bathymetry</option>
+                  </select>
+                </label>
+                <label class="platform-field">
+                  <span>Vector overlay</span>
+                  <select id="vectorOverlay" class="platform-select">
+                    <option value="on">Show vectors</option>
+                    <option value="off">Hide vectors</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="platform-range-grid">
+                <div class="platform-range-field">
+                  <div class="platform-range-head">
+                    <span>Latitude range</span>
+                    <span id="latRangeValue" class="platform-range-value"></span>
+                  </div>
+                  <input id="latMin" class="platform-range" type="range" step="0.25">
+                  <input id="latMax" class="platform-range" type="range" step="0.25">
+                </div>
+                <div class="platform-range-field">
+                  <div class="platform-range-head">
+                    <span>Longitude range</span>
+                    <span id="lonRangeValue" class="platform-range-value"></span>
+                  </div>
+                  <input id="lonMin" class="platform-range" type="range" step="0.25">
+                  <input id="lonMax" class="platform-range" type="range" step="0.25">
+                </div>
+                <div class="platform-range-field">
+                  <div class="platform-range-head">
+                    <span>Vector density</span>
+                    <span id="vectorDensityValue" class="platform-range-value"></span>
+                  </div>
+                  <input id="vectorDensity" class="platform-range" type="range" min="1" max="4" step="1" value="1">
+                </div>
+              </div>
+
+              <p class="platform-note">
+                The explorer averages the selected time interval and clips the view to the selected geographic range.
+              </p>
+            </section>
+          </div>
+
+          <section class="platform-panel platform-map-panel">
+            <div class="platform-panel-head platform-panel-head-map">
+              <div>
+                <h3>Subset field map</h3>
+                <p id="explorerLegendText" class="platform-subnote">
+                  Bathymetry is rendered as the base layer. Arrow direction shows current direction, and arrow color encodes the selected variable.
+                </p>
+              </div>
+              <div class="platform-legend">
+                <span class="legend-item"><span id="surfaceLegendSwatch" class="legend-swatch legend-speed"></span><span id="surfaceLegendLabel">vector color: current speed</span></span>
+              </div>
+            </div>
+            <div class="platform-map-shell platform-map-shell-large">
+              <div id="flowFieldMap" aria-label="Ocean subset field map"></div>
+            </div>
+            <div id="explorerMeta" class="platform-meta-row"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section id="resolution" class="platform-section">
+      <div class="platform-shell">
+        <div class="platform-section-head">
+          <p class="platform-kicker">Resolution</p>
+          <h2>Dataset resolution</h2>
+          <p>
+            The scene variant combines currents sampled on a 0.083° source grid with GEBCO bathymetry. Its export grid, depth levels, and time sampling are listed below.
+          </p>
+        </div>
+        <div class="platform-card-grid platform-card-grid-1">
+          <article class="platform-card">
+            <h3>Scene dataset resolution</h3>
+            <div class="platform-precision-grid">
+              <div class="platform-precision-item">
+                <span class="platform-precision-k">Horizontal step (scene export)</span>
+                <span class="platform-precision-v">~0.00418° (about 460 m); meter-level local grids available through interpolation</span>
+              </div>
+              <div class="platform-precision-item">
+                <span class="platform-precision-k">Spatial grid (scene export)</span>
+                <span class="platform-precision-v">240 × 240</span>
+              </div>
+              <div class="platform-precision-item">
+                <span class="platform-precision-k">Depth levels</span>
+                <span class="platform-precision-v">26 by default, supports meter-level custom depth sampling for local exports</span>
+              </div>
+              <div class="platform-precision-item">
+                <span class="platform-precision-k">Temporal sampling</span>
+                <span class="platform-precision-v">Daily by default, supports hourly products where available</span>
+              </div>
+            </div>
+            <p class="platform-subnote">Currents are interpolated onto the scene export grid. Finer grids and custom depth samples are generated by interpolation for rendering and simulation.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="pipeline" class="platform-section platform-section-tinted">
+      <div class="platform-shell">
+        <div class="platform-section-head">
+          <p class="platform-kicker">Pipeline</p>
+          <h2>Data pipeline</h2>
+          <p>
+            The pipeline aligns currents, bathymetry, optional tides, and masks into one canonical environment file, then exports variants for benchmarking, scene deployment, and lightweight web delivery.
+          </p>
+        </div>
+
+        <div class="platform-card-grid platform-card-grid-4">
+          <article class="platform-card"><span class="platform-step">01</span><h3>Ocean fields</h3><p>Copernicus Marine variables such as currents, SSH, salinity, and temperature.</p></article>
+          <article class="platform-card"><span class="platform-step">02</span><h3>Bathymetry</h3><p>GEBCO GeoTIFF crops provide terrain structure and masking for the requested region.</p></article>
+          <article class="platform-card"><span class="platform-step">03</span><h3>Merge and align</h3><p>The pipeline interpolates and aligns the fields, then writes the combined NetCDF dataset.</p></article>
+          <article class="platform-card"><span class="platform-step">04</span><h3>Export and reuse</h3><p>Produce dataset variants and current exports for both backends.</p></article>
+        </div>
+
+        <div class="platform-card-grid platform-card-grid-2 platform-detail-grid">
+          <article class="platform-card">
+            <h3>Customize region, time, and depth</h3>
+            <p>Use geographic bounds plus start/end timestamps to define the slice. Depth can be passed as a range or as an explicit list.</p>
+            <div class="platform-code-wrap"><button class="platform-copy-btn" type="button" data-copy-target="cmd-run-pipeline">Copy</button><pre class="platform-code"><code id="cmd-run-pipeline">python Data_pipeline/run_pipeline.py --overwrite \
+  --lat-min 32.0 --lat-max 33.0 --lon-min -66.5 --lon-max -65.5 \
+  --start 2024-06-01T00:00:00 --end 2024-06-30T00:00:00 \
+  --depths "0,10,20,50,100,200" \
+  --include-tides</code></pre></div>
+            <p class="platform-subnote">Surface tide components are extended across depth using a configurable decay profile.</p>
+          </article>
+          <article class="platform-card">
+            <h3>Export variants for different uses</h3>
+            <p>Variants are exported with a consistent schema and manifest.</p>
+            <div class="platform-code-wrap"><button class="platform-copy-btn" type="button" data-copy-target="cmd-generate-variants">Copy</button><pre class="platform-code"><code id="cmd-generate-variants">python Data_pipeline/generate_variants.py \
+  --which tiny,scene,public \
+  --overwrite</code></pre></div>
+            <ul class="platform-list platform-list-tight">
+              <li><strong>tiny:</strong> fast debugging and small browser-safe exports</li>
+              <li><strong>scene:</strong> dataset variant for underwater-scene tasks</li>
+              <li><strong>public:</strong> broader temporal coverage with lighter spatial resolution</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="platform-banner">
+          <strong>Credentials:</strong> Copernicus Marine access uses <code>COPERNICUSMARINE_USERNAME</code> and <code>COPERNICUSMARINE_PASSWORD</code>. GEBCO GeoTIFF files must be available before running the pipeline.
+        </div>
+      </div>
+    </section>
+
+    <section class="platform-section">
+      <div class="platform-shell">
+        <div class="platform-section-head">
+          <p class="platform-kicker">Data Sources</p>
+          <h2>Data sources</h2>
+          <p>
+            OneOcean merges multiple open ocean data sources. The list below shows the source type, the primary dataset, and the responsible organization.
+          </p>
+        </div>
+        <div class="platform-card">
+          <div class="platform-source-grid">
+            <div class="platform-source-cell platform-source-head">Source type</div>
+            <div class="platform-source-cell platform-source-head">Dataset</div>
+            <div class="platform-source-cell platform-source-head">Organization</div>
+
+            <div class="platform-source-cell">Bathymetry</div>
+            <div class="platform-source-cell"><a href="https://www.gebco.net/data-products/gridded-bathymetry-data" target="_blank" rel="noopener">General Bathymetric Chart of the Oceans (GEBCO) 2025 Grid</a></div>
+            <div class="platform-source-cell">GEBCO Compilation Group under IHO and IOC-UNESCO</div>
+
+            <div class="platform-source-cell">Ocean physics</div>
+            <div class="platform-source-cell"><a href="https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024/description" target="_blank" rel="noopener">Copernicus Marine Global Ocean Physics Analysis and Forecast / GLORYS products</a></div>
+            <div class="platform-source-cell">Copernicus Marine Service, implemented by Mercator Ocean International for the European Union</div>
+
+            <div class="platform-source-cell">Tides</div>
+            <div class="platform-source-cell"><a href="https://www.tpxo.net/global" target="_blank" rel="noopener">TPXO Global Ocean Tidal Inversion Model</a></div>
+            <div class="platform-source-cell">Oregon State University (TPXO / OTIS development)</div>
+
+            <div class="platform-source-cell">Marine pollution</div>
+            <div class="platform-source-cell"><a href="https://hub.arcgis.com/datasets/noaa::marine-debris-monitoring-and-assessment-project-mdmap/about" target="_blank" rel="noopener">National Oceanic and Atmospheric Administration (NOAA) Marine Debris Monitoring and Assessment Project (MDMAP)</a></div>
+            <div class="platform-source-cell">NOAA Marine Debris Program</div>
+
+            <div class="platform-source-cell">Marine biodiversity</div>
+            <div class="platform-source-cell"><a href="https://obis.org/" target="_blank" rel="noopener">Ocean Biodiversity Information System (OBIS)</a></div>
+            <div class="platform-source-cell">IOC-UNESCO / OBIS Secretariat</div>
+
+            <div class="platform-source-cell">CORA (China Ocean ReAnalysis) / CGOFD track</div>
+            <div class="platform-source-cell"><a href="https://figshare.com/articles/dataset/CORA_2_0_2016-2019/21828453" target="_blank" rel="noopener">China Ocean ReAnalysis (CORA) products and China Global Ocean Fusion Dataset (CGOFD) track</a></div>
+            <div class="platform-source-cell">National Marine Data and Information Service (NMDIS), Ministry of Natural Resources, China</div>
+          </div>
+          <p class="platform-subnote platform-source-note">Export manifests record the source product, version, and geographic extent.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="backends" class="platform-section">
+      <div class="platform-shell">
+        <div class="platform-section-head">
+          <p class="platform-kicker">Execution</p>
+          <h2>Two backends with shared ocean data</h2>
+          <p>
+            The core backend runs large task and difficulty sweeps. The OceanGym backend runs tasks in packaged underwater scenes. Both use currents exported from the same ocean dataset.
+          </p>
+        </div>
+
+        <div class="platform-card-grid platform-card-grid-2">
+          <article class="platform-card">
+            <h3>Core benchmark backend (<code>benchmark_core</code>)</h3>
+            <p>Export a drift cache from <code>combined_environment.nc</code>, then run task and difficulty sweeps with shared metrics.</p>
+            <div class="platform-code-wrap"><button class="platform-copy-btn" type="button" data-copy-target="cmd-core-backend">Copy</button><pre class="platform-code"><code id="cmd-core-backend">python -m benchmark_core.cli.export_drift_cache \
+  --nc Data_pipeline/Data/Combined/variants/scene/combined/combined_environment.nc \
+  --u-var utotal --v-var vtotal --time-index 0 --depth-index 0 \
+  --out runs/benchmark_core/_cache/drift_scene_t0_d0.npz
+
+python -m benchmark_core.cli.run_matrix \
+  --drift-npz runs/benchmark_core/_cache/drift_scene_t0_d0.npz \
+  --preset paper_v1 \
+  --dynamics-model 6dof \
+  --constraint-mode hard \
+  --bathy-mode hard \
+  --validate</code></pre></div>
+          </article>
+          <article class="platform-card">
+            <h3>OceanGym scene backend (<code>tracks/oceangym_benchmark</code>)</h3>
+            <p>Export a time series of ocean currents and inject them into the underwater-scene task suite.</p>
+            <div class="platform-code-wrap"><button class="platform-copy-btn" type="button" data-copy-target="cmd-scene-backend">Copy</button><pre class="platform-code"><code id="cmd-scene-backend">python tracks/oceangym_benchmark/export_current_series_npz.py \
+  --dataset Data_pipeline/Data/Combined/combined_environment.nc \
+  --out_npz runs/_cache/data_grounding/currents/cmems_center_uovo.npz
+
+python tracks/oceangym_benchmark/run_task_suite.py \
+  --preset ocean_worlds_camera \
+  --episodes 3 \
+  --current_npz runs/_cache/data_grounding/currents/cmems_center_uovo.npz</code></pre></div>
+            <p class="platform-subnote">This backend assumes a working HoloOcean client plus packaged worlds installed locally.</p>
+          </article>
+        </div>
+
+        <div class="platform-card-grid platform-card-grid-2 platform-detail-grid">
+          <article class="platform-card platform-card-accent">
+            <h3>Core benchmark runs</h3>
+            <p>Run large task and difficulty sweeps with the core backend.</p>
+          </article>
+          <article class="platform-card platform-card-accent">
+            <h3>Underwater-scene runs</h3>
+            <p>Run tasks in packaged underwater scenes with the OceanGym backend.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="platform-section platform-section-tinted">
+      <div class="platform-shell">
+        <div class="platform-section-head">
+          <p class="platform-kicker">Reuse</p>
+          <h2>Publish artifacts others can rerun</h2>
+          <p>
+            A reproducible release includes the ocean dataset, export settings, run configurations, results, and task demonstrations.
+          </p>
+        </div>
+        <div class="platform-card-grid platform-card-grid-2">
+          <article class="platform-card">
+            <h3>Recommended artifact bundle</h3>
+            <ul class="platform-list">
+              <li><code>combined_environment.nc</code> or the specific exported variant used in the study</li>
+              <li><code>variants/&lt;tier&gt;/variant.json</code> with the geographic extent and export settings</li>
+              <li><code>runs/benchmark_core/**/results_manifest.json</code></li>
+              <li><code>runs/oceangym_benchmark/**/media/</code> screenshots, GIFs, and MP4s</li>
+            </ul>
+          </article>
+          <article class="platform-card">
+            <h3>Dataset downloads</h3>
+            <p>Download the public dataset from <a href="https://zenodo.org/records/18837700" target="_blank" rel="noopener">Zenodo</a> or <a href="https://huggingface.co/datasets/anonymous321123/OneOcean_Environment_Dataset" target="_blank" rel="noopener">Hugging Face</a>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script defer src="../static/js/platform.js"></script>
+</body>
+</html>

@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OneOcean ROV Playback - 8-thruster ROV</title>
+<style>
+  :root {
+    --panel: rgba(7, 30, 43, 0.86);
+    --line: rgba(120, 200, 230, 0.22);
+    --accent: #35d6ff;
+    --good: #53e6a3;
+    --warn: #ffb84d;
+    --text: #e8f6fc;
+    --muted: #92b8c9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #06293b; }
+  body { font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; color: var(--text); }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  .hud {
+    position: absolute; left: 20px; top: 20px; width: 330px; max-height: calc(100vh - 40px);
+    overflow: auto; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 18px; backdrop-filter: blur(10px);
+    box-shadow: 0 18px 50px rgba(0,0,0,0.35); pointer-events: auto;
+  }
+  .hud h1 { font-size: 17px; margin: 0 0 4px; letter-spacing: .3px; }
+  .hud .sub { font-size: 11px; color: var(--muted); line-height: 1.5; margin-bottom: 14px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+    border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .4px;
+    background: rgba(83, 230, 163, 0.14); color: var(--good);
+    border: 1px solid rgba(83, 230, 163, 0.35);
+  }
+  .badge.fail { background: rgba(255, 120, 120, 0.14); color: #ff9a9a; border-color: rgba(255,120,120,.35); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+  .cell { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); border-radius: 9px; padding: 9px 10px; }
+  .cell .k { font-size: 10px; color: var(--muted); margin-bottom: 3px; }
+  .cell .v { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .vehicle { font-size: 10px; color: var(--muted); line-height: 1.5; white-space: pre-line; border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 4px; }
+  .links { margin-top: 12px; display: flex; gap: 12px; font-size: 11px; }
+  .links a { color: var(--accent); text-decoration: none; }
+  .links a:hover { text-decoration: underline; }
+
+  .controls {
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+    width: min(680px, calc(100vw - 40px)); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px;
+    display: flex; align-items: center; gap: 12px; backdrop-filter: blur(10px);
+    box-shadow: 0 18px 50px rgba(0,0,0,0.35);
+  }
+  .controls button {
+    background: rgba(53, 214, 255, 0.12); color: var(--text); border: 1px solid rgba(53,214,255,.35);
+    border-radius: 9px; padding: 7px 12px; font-size: 12px; cursor: pointer; font-family: inherit;
+  }
+  .controls button:hover { background: rgba(53,214,255,.22); }
+  .controls select {
+    background: rgba(255,255,255,.06); color: var(--text); border: 1px solid var(--line);
+    border-radius: 9px; padding: 7px 8px; font-size: 12px; font-family: inherit;
+  }
+  .controls input[type=range] { flex: 1; accent-color: var(--accent); }
+  .time { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 88px; text-align: right; }
+
+  .legend {
+    position: absolute; right: 20px; top: 20px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+    font-size: 11px; color: var(--muted); line-height: 1.7;
+  }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+  .legend .rov { background: #ffb300; }
+  .legend .pipe { background: #2f8f9d; }
+  .legend .leak { background: #ff5a5a; }
+  .legend .rock { background: #7a6f5c; }
+
+  @media (max-width: 760px) {
+    .hud { width: calc(100vw - 24px); left: 12px; top: 12px; max-height: 42vh; }
+    .legend { display: none; }
+    .controls { bottom: 12px; width: calc(100vw - 24px); flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hud">
+    <h1>OneOcean ROV Playback</h1>
+    <div class="sub">
+      BlueROV2 Heavy（公版 MIT 外形）回放管线巡检回合。浏览器只做回放；
+      物理解算在 Python 中完成。
+    </div>
+    <div id="badge" class="badge">LOADING</div>
+    <div class="grid">
+      <div class="cell"><div class="k">控制方式</div><div class="v" id="policy">-</div></div>
+      <div class="cell"><div class="k">步数</div><div class="v" id="steps">-</div></div>
+      <div class="cell"><div class="k">到点时间</div><div class="v" id="time">-</div></div>
+      <div class="cell"><div class="k">跟踪 RMSE</div><div class="v" id="standoff">-</div></div>
+      <div class="cell"><div class="k">最小间距</div><div class="v" id="minstandoff">-</div></div>
+      <div class="cell"><div class="k">能耗</div><div class="v" id="energy">-</div></div>
+    </div>
+    <div class="vehicle" id="vehicle">loading vehicle parameters...</div>
+    <div class="links">
+      <a href="../">OneOcean demo</a>
+      <a href="../tasks.html">Task demos</a>
+      <a id="json-link" href="run.json">run.json</a>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div><i class="rov"></i>BlueROV2 Heavy（公版）</div>
+    <div><i class="pipe"></i>pipeline centreline</div>
+    <div><i class="leak"></i>inspection points</div>
+    <div><i class="rock"></i>fixed rock layout</div>
+  </div>
+
+  <div class="controls">
+    <button id="play">暂停</button>
+    <button id="restart">重播</button>
+    <button id="camera">轨道视角</button>
+    <select id="speed">
+      <option value="0.25">0.25x</option>
+      <option value="0.5" selected>0.5x</option>
+      <option value="1">1x</option>
+      <option value="2">2x</option>
+      <option value="4">4x</option>
+    </select>
+    <input id="scrub" type="range" min="0" max="1000" value="0">
+    <span class="time" id="clock">0.00 / 0.00 s</span>
+  </div>
+</div>
+
+<script src="../vendor/three.min.js"></script>
+<script src="../vendor/OrbitControls.js"></script>
+<script src="../vendor/ColladaLoader.js"></script>
+<script>
+(function () {
+  const app = document.getElementById("app");
+  const badge = document.getElementById("badge");
+  const policyEl = document.getElementById("policy");
+  const stepsEl = document.getElementById("steps");
+  const timeEl = document.getElementById("time");
+  const standoffEl = document.getElementById("standoff");
+  const minStandoffEl = document.getElementById("minstandoff");
+  const energyEl = document.getElementById("energy");
+  const vehicleEl = document.getElementById("vehicle");
+  const playBtn = document.getElementById("play");
+  const restartBtn = document.getElementById("restart");
+  const cameraBtn = document.getElementById("camera");
+  const speedSel = document.getElementById("speed");
+  const scrub = document.getElementById("scrub");
+  const clockEl = document.getElementById("clock");
+  const jsonLink = document.getElementById("json-link");
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x06293b);
+  scene.fog = new THREE.FogExp2(0x06293b, 0.018);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  app.appendChild(renderer.domElement);
+
+  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 300);
+  camera.position.set(7.2, -9.5, 7.5);
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(0.2, -14.0, 0.0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.minDistance = 2.5;
+  controls.maxDistance = 45;
+  controls.update();
+
+  scene.add(new THREE.HemisphereLight(0x9fdcff, 0x1a2a24, 0.9));
+  const sun = new THREE.DirectionalLight(0xcdefff, 1.1);
+  sun.position.set(8, 10, 6);
+  scene.add(sun);
+  const rim = new THREE.DirectionalLight(0x2f8f9d, 0.7);
+  rim.position.set(-10, -2, -8);
+  scene.add(rim);
+
+  const world = new THREE.Group();
+  scene.add(world);
+
+  function addSeabed() {
+    const geo = new THREE.PlaneGeometry(80, 80, 1, 1);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x6b5a3e, roughness: 1.0, metalness: 0.0 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = -20;
+    world.add(mesh);
+
+    const grid = new THREE.GridHelper(80, 40, 0x8fd4e8, 0x3f6d78);
+    grid.position.y = -19.96;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.12;
+    world.add(grid);
+
+    // sparse sand mounds / small rocks
+    const rng = mulberry32(7);
+    for (let i = 0; i < 90; i++) {
+      const r = 0.08 + rng() * 0.22;
+      const m = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(r, 0),
+        new THREE.MeshStandardMaterial({ color: 0x5f5140, roughness: 1 })
+      );
+      m.position.set((rng() - 0.5) * 38, -20 + r * 0.4, (rng() - 0.5) * 38);
+      m.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+      world.add(m);
+    }
+
+    // water surface hint
+    const surface = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshBasicMaterial({ color: 0x0f6f8f, transparent: true, opacity: 0.20, side: THREE.DoubleSide })
+    );
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.y = -0.2;
+    world.add(surface);
+  }
+
+  function mulberry32(a) {
+    return function () {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function tubeBetween(a, b, radius, color, opacity) {
+    const start = new THREE.Vector3(...a);
+    const end = new THREE.Vector3(...b);
+    const dir = new THREE.Vector3().subVectors(end, start);
+    const len = dir.length();
+    const geo = new THREE.CylinderGeometry(radius, radius, len, 18, 1, false);
+    const mat = new THREE.MeshStandardMaterial({
+      color, roughness: 0.55, metalness: 0.15,
+      transparent: opacity !== undefined, opacity: opacity !== undefined ? opacity : 1.0
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(start).add(end).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    world.add(mesh);
+    return mesh;
+  }
+
+  function addPipeline(route) {
+    for (let i = 0; i < route.length - 1; i++) {
+      tubeBetween(route[i], route[i + 1], 0.24, 0x2f8f9d, 0.95);
+    }
+    for (const p of route) {
+      const joint = new THREE.Mesh(
+        new THREE.SphereGeometry(0.27, 16, 12),
+        new THREE.MeshStandardMaterial({ color: 0x35aab8, roughness: 0.45, metalness: 0.2 })
+      );
+      joint.position.set(...p);
+      world.add(joint);
+    }
+  }
+
+  function addRocks(rocks) {
+    for (const rock of rocks) {
+      const mesh = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(rock.radius, 1),
+        new THREE.MeshStandardMaterial({ color: 0x7a6f5c, roughness: 0.95 })
+      );
+      mesh.position.set(...rock.center);
+      mesh.scale.set(1.0, 0.75, 1.0);
+      world.add(mesh);
+    }
+  }
+
+  function addLeaks(points) {
+    const group = new THREE.Group();
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 14, 10),
+        new THREE.MeshBasicMaterial({ color: 0xff5a5a })
+      );
+      marker.position.set(...p);
+      group.add(marker);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.18, 0.24, 24),
+        new THREE.MeshBasicMaterial({ color: 0xff9a6a, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
+      );
+      ring.position.set(p[0], p[1] + 0.32, p[2]);
+      ring.rotation.x = -Math.PI / 2;
+      group.add(ring);
+    }
+    group.userData.pulse = true;
+    world.add(group);
+    return group;
+  }
+
+  function makeRov(thrusters, meshes) {
+    const rov = new THREE.Group();
+
+    if (meshes && meshes.collada && meshes.collada.scene) {
+      // Public BlueROV2 Heavy model (MIT), adapted from
+      // clydemcqueen/bluerov2_gz via the ROS 2 project's bluerov2_public
+      // package.  The SDF renders this DAE with scale 0.025.
+      const body = new THREE.Group();
+      body.rotation.x = 0.0;
+      const model = meshes.collada.scene;
+      model.scale.setScalar(0.025);
+      model.traverse((o) => {
+        if (o.isMesh) {
+          o.frustumCulled = false;
+        }
+      });
+      body.add(model);
+      rov.add(body);
+    } else {
+      // Fallback: simplified public BlueROV2 Heavy layout.
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffb300, roughness: 0.45, metalness: 0.35 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x2c3438, roughness: 0.7, metalness: 0.4 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x7fe7ff, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.8 });
+
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.38), bodyMat);
+      hull.position.y = 0.02;
+      rov.add(hull);
+
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
+      dome.position.set(0.06, 0.15, 0);
+      rov.add(dome);
+
+      const skidL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.06), darkMat);
+      skidL.position.set(0, -0.15, 0.15);
+      rov.add(skidL);
+      const skidR = skidL.clone();
+      skidR.position.z = -0.15;
+      rov.add(skidR);
+
+      const cameraBox = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.10), darkMat);
+      cameraBox.position.set(0.31, 0.0, 0);
+      rov.add(cameraBox);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.04, 16), glassMat);
+      lens.rotation.z = Math.PI / 2;
+      lens.position.set(0.37, 0.0, 0);
+      rov.add(lens);
+
+      for (const t of thrusters) {
+        const geo = new THREE.CylinderGeometry(0.048, 0.048, 0.11, 14);
+        const mesh = new THREE.Mesh(geo, darkMat);
+        mesh.position.set(...t.pos);
+        const axis = new THREE.Vector3(...t.axis).normalize();
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+        rov.add(mesh);
+      }
+    }
+
+    const beacon = new THREE.PointLight(0x4fe3ff, 1.4, 4.0);
+    beacon.position.set(0.0, 0.25, 0.0);
+    rov.add(beacon);
+
+    return rov;
+  }
+
+  let data = null;
+  let rov = null;
+  let rovMeshes = null;
+  let leaksGroup = null;
+  let trajectoryLine = null;
+  let state = { step: 0, t: 0, playing: true, speed: 0.5, last: null, camera: "follow" };
+
+  function loadRovMeshes() {
+    const loader = new THREE.ColladaLoader();
+    return new Promise((resolve) => {
+      loader.load("meshes/bluerov2_heavy.dae",
+        (collada) => resolve({ collada }),
+        undefined,
+        () => resolve({ collada: null }));
+    });
+  }
+
+  function loadData() {
+    badge.textContent = "正在加载模型";
+    Promise.all([
+      fetch("run.json", { cache: "no-store" }).then((r) => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      }),
+      loadRovMeshes()
+    ])
+      .then(([json, meshes]) => {
+        data = json;
+        rovMeshes = meshes;
+        setupScene(meshes);
+      })
+      .catch((err) => {
+        badge.textContent = "没有回放数据";
+        badge.classList.add("fail");
+        vehicleEl.textContent = "Could not load run.json: " + err.message +
+          "\n请确认 docs/demo/rov/run.json 存在。";
+      });
+  }
+
+  function setupScene(meshes) {
+    addSeabed();
+    addPipeline(data.route);
+    addRocks(data.rocks || []);
+    leaksGroup = addLeaks(data.pipeline_leaks || []);
+
+    // trajectory line
+    const pts = data.trajectory.map((p) => new THREE.Vector3(...p));
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    trajectoryLine = new THREE.Line(
+      lineGeo,
+      new THREE.LineBasicMaterial({ color: 0x35d6ff, transparent: true, opacity: 0.82 })
+    );
+    world.add(trajectoryLine);
+
+    // start / end markers
+    const startMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.10, 14, 10),
+      new THREE.MeshBasicMaterial({ color: 0x53e6a3 })
+    );
+    startMesh.position.set(...data.trajectory[0]);
+    world.add(startMesh);
+
+    const endMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.10, 14, 10),
+      new THREE.MeshBasicMaterial({ color: 0xff8d6b })
+    );
+    endMesh.position.set(...data.trajectory[data.trajectory.length - 1]);
+    world.add(endMesh);
+
+    rov = makeRov(data.thrusters || [], meshes);
+    rov.position.set(...data.trajectory[0]);
+    world.add(rov);
+
+    const meta = data.meta;
+    badge.textContent = meta.success ? "回合成功" : "回合失败：" + String(meta.failure || "未知");
+    if (!meta.success) badge.classList.add("fail");
+    policyEl.textContent = meta.controller === "demo" ? "演示回放" : String(meta.controller);
+    stepsEl.textContent = meta.steps;
+    timeEl.textContent = meta.time_to_success_s !== null ? meta.time_to_success_s.toFixed(2) + " s" : "-";
+    standoffEl.textContent = meta.standoff_rmse_m !== null ? meta.standoff_rmse_m.toFixed(3) + " m" : "-";
+    minStandoffEl.textContent = meta.min_standoff_m !== null ? meta.min_standoff_m.toFixed(3) + " m" : "-";
+    energyEl.textContent = meta.energy_proxy !== null ? meta.energy_proxy.toFixed(3) : "-";
+    vehicleEl.textContent = meta.vehicle;
+    jsonLink.href = "run.json";
+
+    state.last = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function totalTime() {
+    return Math.max(0, (data.trajectory.length - 1) * (data.meta.control_dt_s || 0.05));
+  }
+
+  function applyState() {
+    if (!data || !rov) return;
+    const dt = data.meta.control_dt_s || 0.05;
+    const n = data.trajectory.length;
+    const f = Math.max(0, Math.min(n - 1, state.t / dt));
+    const i0 = Math.floor(f);
+    const i1 = Math.min(n - 1, i0 + 1);
+    const frac = f - i0;
+
+    const p0 = new THREE.Vector3(...data.trajectory[i0]);
+    const p1 = new THREE.Vector3(...data.trajectory[i1]);
+    rov.position.copy(p0).lerp(p1, frac);
+
+    const q0 = data.quaternions_xyzw[i0] || [0, 0, 0, 1];
+    const q1 = data.quaternions_xyzw[i1] || q0;
+    const qa = new THREE.Quaternion(q0[0], q0[1], q0[2], q0[3]);
+    const qb = new THREE.Quaternion(q1[0], q1[1], q1[2], q1[3]);
+    rov.quaternion.copy(qa).slerp(qb, frac);
+
+    if (state.camera === "follow") {
+      const goal = rov.position.clone().add(new THREE.Vector3(1.6, 1.15, 1.9));
+      camera.position.lerp(goal, 0.16);
+      controls.target.lerp(rov.position, 0.16);
+      camera.lookAt(rov.position);
+      controls.enabled = false;
+    } else {
+      controls.enabled = true;
+    }
+
+    const pct = (f / (n - 1)) * 1000;
+    scrub.value = String(Math.round(pct));
+    clockEl.textContent = state.t.toFixed(2) + " / " + totalTime().toFixed(2) + " s";
+  }
+
+  function loop(now) {
+    if (!data) return;
+    requestAnimationFrame(loop);
+    const dtReal = Math.min(0.1, (now - state.last) / 1000);
+    state.last = now;
+    if (state.playing) {
+      state.t += dtReal * state.speed;
+      if (state.t >= totalTime()) {
+        state.t = totalTime();
+        state.playing = false;
+        playBtn.textContent = "重播";
+      }
+    }
+    applyState();
+    if (leaksGroup) {
+      const s = 1.0 + 0.15 * Math.sin(now / 260);
+      leaksGroup.children.forEach((child) => {
+        if (child.geometry && child.geometry.type === "RingGeometry") {
+          child.scale.setScalar(s);
+          child.material.opacity = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(now / 260));
+        }
+      });
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  }
+
+  playBtn.addEventListener("click", () => {
+    if (!data) return;
+    if (!state.playing && state.t >= totalTime()) state.t = 0;
+    state.playing = !state.playing;
+    playBtn.textContent = state.playing ? "暂停" : "播放";
+  });
+  restartBtn.addEventListener("click", () => {
+    state.t = 0;
+    state.playing = true;
+    playBtn.textContent = "暂停";
+  });
+  speedSel.addEventListener("change", () => { state.speed = parseFloat(speedSel.value); });
+  cameraBtn.addEventListener("click", () => {
+    state.camera = state.camera === "follow" ? "orbit" : "follow";
+    cameraBtn.textContent = state.camera === "follow" ? "轨道视角" : "跟随视角";
+    if (state.camera === "orbit" && rov) {
+      const offset = new THREE.Vector3(4.5, 2.5, 4.5);
+      camera.position.copy(rov.position).add(offset);
+      controls.target.copy(rov.position);
+      controls.enabled = true;
+      controls.update();
+    }
+  });
+  scrub.addEventListener("input", () => {
+    if (!data) return;
+    state.t = (parseFloat(scrub.value) / 1000) * totalTime();
+    state.playing = false;
+    playBtn.textContent = "播放";
+    applyState();
+  });
+
+  window.addEventListener("resize", () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  loadData();
+})();
+</script>
+</body>
+</html>
